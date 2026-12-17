@@ -27,7 +27,7 @@
     "fastify": "5.12.2",
     "heic-convert": "2.1.0",
     "ioredis": "5.11.1",
-    "mongoose": "9.8.1",
+    "mongoose": "9.13.2",
     "nanoid": "5.1.16",
     "p-limit": "7.3.1",
     "pino": "10.3.1",
