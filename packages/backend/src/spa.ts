@@ -6,6 +6,13 @@ import type { FastifyInstance } from 'fastify';
 const ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 /** The app shell must be revalidated every load so deploys take effect at once. */
 const SHELL_CACHE_CONTROL = 'no-cache';
+/**
+ * Only our own bundles may run as script, and no other site may frame the app.
+ * Styles, images and requests stay open: the app uses inline styles, external
+ * map tiles and the place search.
+ */
+const SHELL_CSP =
+  "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
 /**
  * Serve the built single-page app from `root`. Real files (index.html, hashed
@@ -39,9 +46,9 @@ export async function registerSpaStatic(
     // @fastify/static v10 hands this a FastifyReply, not a Node response, so
     // headers go through `reply.header()` rather than `res.setHeader()`.
     setHeaders(reply, filePath) {
-      const header =
-        basename(filePath) === 'index.html' ? SHELL_CACHE_CONTROL : ASSET_CACHE_CONTROL;
-      reply.header('Cache-Control', header);
+      const isShell = basename(filePath) === 'index.html';
+      reply.header('Cache-Control', isShell ? SHELL_CACHE_CONTROL : ASSET_CACHE_CONTROL);
+      if (isShell) reply.header('Content-Security-Policy', SHELL_CSP);
     },
   });
 

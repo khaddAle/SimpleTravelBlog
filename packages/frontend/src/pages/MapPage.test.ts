@@ -235,14 +235,15 @@ describe('MapPage', () => {
     ).mock.results;
     // Every popup is title + place only — the Karte never embeds a photo.
     for (const r of markerResults) {
-      const html = r.value.bindPopup.mock.calls[0]![0] as string;
-      expect(html).not.toMatch(/<img\b/i);
-      expect(html).toContain('map-pop');
+      const popup = r.value.bindPopup.mock.calls[0]![0] as HTMLElement;
+      expect(popup).toBeInstanceOf(HTMLElement);
+      expect(popup.querySelector('img')).toBeNull();
+      expect(popup.querySelector('.map-pop')).not.toBeNull();
     }
     // Sanity: the first popup still carries the post title and its place.
-    const first = markerResults[0]!.value.bindPopup.mock.calls[0]![0] as string;
-    expect(first).toContain('Berge');
-    expect(first).toContain('Zugspitze');
+    const first = markerResults[0]!.value.bindPopup.mock.calls[0]![0] as HTMLElement;
+    expect(first).toHaveTextContent('Berge');
+    expect(first).toHaveTextContent('Zugspitze');
   });
 
   it('falls back to a default view when there are no points', async () => {
