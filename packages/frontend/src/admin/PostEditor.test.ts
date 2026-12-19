@@ -157,6 +157,20 @@ describe('PostEditor (create)', () => {
     expect(push).toHaveBeenCalledWith('/admin');
   });
 
+  it('does not autosave again after publishing a new post directly', async () => {
+    // Creating the post must not arm the autosave: leaving the editor would then
+    // store a needless draft on the post that was just published.
+    const user = userEvent.setup();
+    const saveDraft = vi.spyOn(api, 'savePostDraft');
+    const { unmount } = render(PostEditor, {});
+    await fillRequiredMeta(user);
+    await user.click(screen.getByRole('button', { name: 'Veröffentlichen' }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/admin'));
+    await tick();
+    unmount();
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
   it('opens and cancels the image picker modal', async () => {
     const user = userEvent.setup();
     vi.spyOn(api, 'listImages').mockResolvedValue({ items: [], page: 1, pageSize: 24, total: 0 });

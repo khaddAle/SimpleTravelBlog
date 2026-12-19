@@ -119,6 +119,9 @@
   // until its required fields are valid — there's nothing to persist before then.
   $effect(() => {
     const snapshot = workingSnapshot;
+    // Publishing and discarding save on their own. This runs again when they
+    // end, so edits they did not capture are still scheduled.
+    if (busy) return;
     if (loading || lastSavedSnapshot === null) return;
     if (snapshot === lastSavedSnapshot) return;
     if (!postId && missingRequiredFields().length > 0) return;
