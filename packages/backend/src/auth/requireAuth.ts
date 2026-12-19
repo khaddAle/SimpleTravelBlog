@@ -50,6 +50,10 @@ export function createAuthHooks(deps: { redis: Redis; sessionSecret: string }): 
 
     const user = await User.findById(session.userId).lean();
     if (!user || user.deactivatedAt) throw req.server.httpErrors.unauthorized();
+    // A password change, reset or deactivation ends all earlier sessions.
+    if ((session.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
+      throw req.server.httpErrors.unauthorized();
+    }
 
     req.authUser = { id: String(user._id), username: user.username, role: user.role as Role };
     req.session = session;

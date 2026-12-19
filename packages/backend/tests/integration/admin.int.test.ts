@@ -112,6 +112,40 @@ describe('admin (users + settings) integration', () => {
       expect(reactivated.body.user.deactivated).toBe(false);
     });
 
+    describe('sessions of a changed user', () => {
+      async function setup() {
+        const admin = await authedAgent(app, { username: 'boss', role: 'admin' });
+        const editor = await authedAgent(app, { username: 'ed', role: 'editor' });
+        const patch = (body: Record<string, unknown>) =>
+          admin.agent
+            .patch(`/api/users/${editor.userId}`)
+            .set('x-csrf-token', admin.csrf)
+            .send(body);
+        const me = async () => (await editor.agent.get('/api/auth/me')).status;
+        return { patch, me };
+      }
+
+      it('end with a password reset', async () => {
+        const { patch, me } = await setup();
+        expect((await patch({ password: 'newpassword1' })).status).toBe(200);
+        expect(await me()).toBe(401);
+      });
+
+      it('end with a deactivation and stay ended after a reactivation', async () => {
+        const { patch, me } = await setup();
+        await patch({ deactivated: true });
+        expect(await me()).toBe(401);
+        await patch({ deactivated: false });
+        expect(await me()).toBe(401);
+      });
+
+      it('survive a role change', async () => {
+        const { patch, me } = await setup();
+        await patch({ role: 'admin' });
+        expect(await me()).toBe(200);
+      });
+    });
+
     it('404s a patch against an invalid id', async () => {
       const admin = await authedAgent(app, { username: 'boss', role: 'admin' });
       const res = await admin.agent

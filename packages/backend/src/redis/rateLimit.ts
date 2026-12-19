@@ -1,48 +1,48 @@
+import { isIPv6 } from 'node:net';
 import type { Redis } from 'ioredis';
 
-export interface LoginRateOptions {
-  /** Number of failures at which further attempts are blocked. */
-  max: number;
-  /** Sliding window length in seconds. */
-  windowSeconds: number;
-}
-
-export interface RateLimitResult {
-  count: number;
-  limited: boolean;
-}
-
-const failKey = (key: string): string => `loginfails:${key}`;
+const attemptKey = (key: string): string => `loginfails:${key}`;
 
 /**
- * Record one login failure for `key` (typically `<username>:<ip>`) and report
- * whether the caller is now rate-limited. The window TTL is set on the first
- * failure so the counter expires `windowSeconds` after the first bad attempt.
+ * The part of a client address that identifies one connection: the full IPv4
+ * address, or the /64 network of an IPv6 address. A single IPv6 customer owns at
+ * least a /64 and can switch freely between its addresses.
  */
-export async function recordLoginFailure(
+export function clientNetwork(ip: string): string {
+  if (!isIPv6(ip)) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) return mapped[1]!;
+
+  // Write out the zero groups that `::` stands for, then keep the first four.
+  const [head = '', tail] = ip.split('::');
+  const groups = (part: string): string[] => part.split(':').filter((g) => g !== '');
+  const left = groups(head);
+  const right = groups(tail ?? '');
+  const zeros = Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0');
+  const network = [...left, ...zeros, ...right].slice(0, 4);
+  return `${network.map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
+ * Count one login attempt for `key` (`<username>:<client network>`) and return its
+ * number within the window. Call it before the password check: the increment is
+ * atomic, so parallel logins cannot share a number. The TTL is set on the first
+ * attempt, so the counter expires `windowSeconds` after it.
+ */
+export async function countLoginAttempt(
   redis: Redis,
   key: string,
-  opts: LoginRateOptions,
-): Promise<RateLimitResult> {
-  const k = failKey(key);
+  windowSeconds: number,
+): Promise<number> {
+  const k = attemptKey(key);
   const count = await redis.incr(k);
   if (count === 1) {
-    await redis.expire(k, opts.windowSeconds);
+    await redis.expire(k, windowSeconds);
   }
-  return { count, limited: count >= opts.max };
+  return count;
 }
 
-/** True if `key` has already reached the failure threshold. */
-export async function isLoginLimited(
-  redis: Redis,
-  key: string,
-  max: number,
-): Promise<boolean> {
-  const raw = await redis.get(failKey(key));
-  return Number(raw ?? 0) >= max;
-}
-
-/** Clear the failure counter (call on a successful login). */
-export async function clearLoginFailures(redis: Redis, key: string): Promise<void> {
-  await redis.del(failKey(key));
+/** Clear the counter (call on a successful login). */
+export async function clearLoginAttempts(redis: Redis, key: string): Promise<void> {
+  await redis.del(attemptKey(key));
 }

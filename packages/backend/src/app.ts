@@ -47,7 +47,13 @@ export interface AppDeps {
  * build it directly and drive it with supertest/inject.
  */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: deps.logger ?? false, trustProxy: true });
+  // Trust X-Forwarded-For only from proxies with a private address. `req.ip` is
+  // then the last public address in the header, which the outermost proxy added
+  // itself; values sent by the client are ignored.
+  const app = Fastify({
+    logger: deps.logger ?? false,
+    trustProxy: 'loopback, uniquelocal',
+  });
 
   // Pin libvips to one thread per pipeline: without this each concurrent sharp
   // decode spawns `cores` threads, multiplying CPU and memory. Global and

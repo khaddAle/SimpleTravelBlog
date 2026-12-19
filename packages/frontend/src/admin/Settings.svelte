@@ -88,6 +88,8 @@
         (err.body as { error?: string } | undefined)?.error === 'invalid_current_password'
       ) {
         pwError = 'Das aktuelle Passwort ist falsch.';
+      } else if (err instanceof ApiError && err.status === 429) {
+        pwError = 'Zu viele Versuche. Bitte später erneut.';
       } else {
         pwError = 'Passwortänderung fehlgeschlagen.';
       }

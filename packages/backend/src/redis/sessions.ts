@@ -5,6 +5,8 @@ export interface SessionData {
   userId: string;
   /** Per-session secret used to derive/verify the double-submit CSRF token. */
   csrfSecret: string;
+  /** The user's `sessionVersion` at login. Absent counts as 0. */
+  sessionVersion?: number;
 }
 
 const sessionKey = (sid: string): string => `sess:${sid}`;
@@ -27,15 +29,6 @@ export async function getSession(
   const raw = await redis.get(sessionKey(sid));
   if (!raw) return null;
   return JSON.parse(raw) as SessionData;
-}
-
-/** Slide the session's expiry forward. Returns false if the session is gone. */
-export async function touchSession(
-  redis: Redis,
-  sid: string,
-  ttlSeconds: number,
-): Promise<boolean> {
-  return (await redis.expire(sessionKey(sid), ttlSeconds)) === 1;
 }
 
 export async function destroySession(redis: Redis, sid: string): Promise<void> {
