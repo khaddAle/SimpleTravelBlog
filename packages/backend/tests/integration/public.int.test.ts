@@ -59,14 +59,76 @@ describe('public reader API integration', () => {
     return created.body.post.id;
   }
 
-  it('lists only published posts and hides drafts', async () => {
-    const published = await createPublished();
-    await createDraft({ title: 'Entwurf' });
+  it('keeps a pending edit of a published post out of every public answer', async () => {
+    const id = await createPublished();
+    const saved = await auth.agent
+      .put(`/api/posts/${id}/draft`)
+      .set('x-csrf-token', auth.csrf)
+      .send(
+        payload({
+          title: 'Neufassung',
+          placeName: 'Geheimort',
+          lat: 12.345,
+          blocks: [
+            { type: 'paragraph', text: 'Unfertiger Absatz' },
+            { type: 'image', imageId: 'imgneu' },
+          ],
+        }),
+      );
+    expect(saved.body.hasPendingDraft).toBe(true);
 
-    const list = await request(app.server).get('/api/public/posts');
-    expect(list.status).toBe(200);
-    expect(list.body.total).toBe(1);
-    expect(list.body.posts[0].id).toBe(published);
+    const answers = await Promise.all(
+      [
+        `/api/public/posts/${id}`,
+        '/api/public/search?q=berge',
+        '/api/public/posts/heads',
+        '/api/public/map',
+      ].map((url) => request(app.server).get(url)),
+    );
+    for (const res of answers) {
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('Berge');
+      expect(res.text).not.toMatch(/draft|Neufassung|Geheimort|12\.345|Unfertiger|imgneu/);
+      expect(res.text).not.toMatch(/searchText|searchFold/);
+    }
+    // The pending text is not searchable either.
+    const hit = await request(app.server).get('/api/public/search?q=unfertiger');
+    expect(hit.body.total).toBe(0);
+
+    // The editor still gets it.
+    const editor = await auth.agent.get(`/api/posts/${id}`);
+    expect(editor.body.post.draft.title).toBe('Neufassung');
+  });
+
+  it('answers a search with heads only, falling back to the first block image', async () => {
+    const withCover = await createPublished({
+      title: 'Mit Titelbild',
+      coverImageId: 'cover1',
+      blocks: [{ type: 'image', imageId: 'imgone' }],
+    });
+    const withBlockImage = await createPublished({
+      title: 'Mit Galerie',
+      blocks: [
+        { type: 'paragraph', text: 'Text' },
+        { type: 'gallery', imageIds: ['galone', 'galtwo'] },
+      ],
+    });
+    const withoutImage = await createPublished({ title: 'Ohne Bild' });
+
+    const res = await request(app.server).get('/api/public/search');
+    expect(res.body.total).toBe(3);
+    const covers = new Map<string, string | undefined>();
+    for (const p of res.body.posts as { id: string; coverImageId?: string }[]) {
+      expect(p).not.toHaveProperty('blocks');
+      covers.set(p.id, p.coverImageId);
+    }
+    expect(covers.get(withCover)).toBe('cover1');
+    expect(covers.get(withBlockImage)).toBe('galone');
+    expect(covers.get(withoutImage)).toBeUndefined();
+  });
+
+  it('has no list route for full posts', async () => {
+    expect((await request(app.server).get('/api/public/posts')).status).toBe(404);
   });
 
   it('serves post heads (published only, newest first, without blocks)', async () => {
@@ -160,14 +222,12 @@ describe('public reader API integration', () => {
     // The unreferenced image is not in the sidecar.
     expect(single.body.post.images.imgunref).toBeUndefined();
 
-    // List and search responses never carry the sidecar.
-    const list = await request(app.server).get('/api/public/posts');
-    expect(list.body.posts[0].images).toBeUndefined();
+    // Search responses never carry the sidecar.
     const search = await request(app.server).get('/api/public/search?q=aufstieg');
     expect(search.body.posts[0].images).toBeUndefined();
   });
 
-  it('includes the trip shortId on public posts (list + single)', async () => {
+  it('includes the trip shortId on public posts (heads, search, single)', async () => {
     const trip = await auth.agent
       .post('/api/trips')
       .set('x-csrf-token', auth.csrf)
@@ -175,8 +235,10 @@ describe('public reader API integration', () => {
     const tripId = trip.body.trip.id;
     const id = await createPublished({ tripId });
 
-    const list = await request(app.server).get('/api/public/posts');
-    expect(list.body.posts[0].tripId).toBe(tripId);
+    for (const url of ['/api/public/posts/heads', '/api/public/search']) {
+      const list = await request(app.server).get(url);
+      expect(list.body.posts[0].tripId).toBe(tripId);
+    }
 
     const single = await request(app.server).get(`/api/public/posts/${id}`);
     expect(single.body.post.tripId).toBe(tripId);

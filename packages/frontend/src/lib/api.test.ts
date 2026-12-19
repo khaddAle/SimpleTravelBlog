@@ -320,14 +320,9 @@ describe('remaining endpoints', () => {
     expect(fetchMock.mock.calls[1]![1].method).toBe('PUT');
   });
 
-  it('public: post / posts / trips / map / settings', async () => {
+  it('public: post / trips / map / settings', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ post: { id: 'p1', title: 'T' } }));
     expect((await api.publicPost('p1')).title).toBe('T');
-
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({ posts: [{ id: 'p1' }], page: 1, pageSize: 20, total: 1 }),
-    );
-    expect((await api.publicPosts()).items).toHaveLength(1);
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ trips: [{ id: 't1', name: 'Alpen' }] }));
     expect(await api.publicTrips()).toHaveLength(1);

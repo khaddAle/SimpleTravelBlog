@@ -9,7 +9,7 @@ import {
 import { Post } from '../db/models/Post.js';
 import { Track } from '../db/models/Track.js';
 import { generateUniqueShortId } from '../lib/shortId.js';
-import { toPostDto, toPostSummary, toTrackRefs } from '../dto.js';
+import { toEditorPostDto, toPostSummary, toTrackRefs } from '../dto.js';
 import { tripObjectIdForShortId, tripShortIdsByObjectId } from '../posts/trips.js';
 import type { RouteContext } from './context.js';
 
@@ -97,7 +97,7 @@ export function registerPostRoutes(app: FastifyInstance, ctx: RouteContext): voi
         ? await tripShortIdsByObjectId([String(post.tripId)])
         : undefined;
       return {
-        post: toPostDto(post, post.tripId ? tripMap?.get(String(post.tripId)) : undefined),
+        post: toEditorPostDto(post, post.tripId ? tripMap?.get(String(post.tripId)) : undefined),
       };
     },
   );
@@ -139,7 +139,7 @@ export function registerPostRoutes(app: FastifyInstance, ctx: RouteContext): voi
     });
 
     reply.code(201);
-    return { post: toPostDto(doc.toObject(), data.tripId) };
+    return { post: toEditorPostDto(doc.toObject(), data.tripId) };
   });
 
   app.patch<{ Params: { shortId: string } }>(
@@ -183,7 +183,7 @@ export function registerPostRoutes(app: FastifyInstance, ctx: RouteContext): voi
       if (data.status !== undefined) post.status = data.status;
 
       await post.save();
-      return { post: toPostDto(post.toObject(), tripShortId) };
+      return { post: toEditorPostDto(post.toObject(), tripShortId) };
     },
   );
 
@@ -281,7 +281,7 @@ export function registerPostRoutes(app: FastifyInstance, ctx: RouteContext): voi
 
     post.status = 'published';
     await post.save();
-    return { post: toPostDto(post.toObject(), tripShortId) };
+    return { post: toEditorPostDto(post.toObject(), tripShortId) };
   });
 
   // Drop a pending draft, reverting the editor to the live article. The live
@@ -300,7 +300,7 @@ export function registerPostRoutes(app: FastifyInstance, ctx: RouteContext): voi
       }
       post.set('draft', undefined);
       await post.save({ timestamps: false });
-      return { post: toPostDto(post.toObject(), tripShortId) };
+      return { post: toEditorPostDto(post.toObject(), tripShortId) };
     },
   );
 

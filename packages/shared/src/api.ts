@@ -105,8 +105,8 @@ export type TrackDto = z.infer<typeof trackDtoSchema>;
 const trackRowSchema = z.tuple([z.number(), z.number(), z.number(), z.number(), z.number()]);
 
 /**
- * A photo's computed spot on a track. Deliberately without filename and
- * capture time: those stay private.
+ * A photo's computed spot on a track, without its filename. For a photo placed
+ * by time, `t` is its capture time: the replay shows it, so it is public.
  */
 export const trackPhotoSchema = z.object({
   imageId: z.string(),
@@ -212,7 +212,7 @@ export const postDtoSchema = z.object({
   // Sidecar map of natural pixel dimensions keyed by imageId, for the image
   // shortIds this post references. Populated only by the public single-post
   // route so the reader can render natural ratios SSR/first-paint without layout
-  // shift; list/search/admin responses omit it.
+  // shift; admin responses omit it.
   images: z
     .record(
       z.string(),
@@ -224,9 +224,9 @@ export const postDtoSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   // Present only on a published post that has unpublished autosaved edits. The
-  // editor seeds from it to continue the in-progress draft; readers never see it
-  // (the public DTO mapper never projects `draft`). Its presence is the
-  // authoritative `hasPendingDraft` signal for the editor.
+  // editor seeds from it to continue the in-progress draft. Only editor routes
+  // set it (`toEditorPostDto`); public answers never carry it. Its presence is
+  // the authoritative `hasPendingDraft` signal for the editor.
   draft: postDraftSchema.optional(),
 });
 export type PostDto = z.infer<typeof postDtoSchema>;
@@ -239,8 +239,8 @@ export const draftAckSchema = z.object({
 export type DraftAck = z.infer<typeof draftAckSchema>;
 
 /**
- * Lightweight public post projection for list views (archive, landing, next-post
- * lookup). Carries no `blocks`, so list endpoints never ship article bodies.
+ * Lightweight public post projection for list views (archive, landing, search,
+ * next-post lookup). Carries no `blocks`, so list endpoints never ship article bodies.
  */
 export const publicPostHeadSchema = z.object({
   id: z.string(),

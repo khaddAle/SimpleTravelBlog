@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { Block } from '@stb/shared';
 import {
   toPostDto,
+  toEditorPostDto,
   toPublicPostHead,
   toPostSummary,
   toImageDto,
@@ -73,11 +74,30 @@ describe('toPostDto', () => {
   });
 
   it('omits draft when the post has none', () => {
-    expect(toPostDto(basePost).draft).toBeUndefined();
+    expect(toEditorPostDto(basePost)).toEqual(toPostDto(basePost));
+  });
+
+  it('never carries a draft snapshot unless the editor mapper is used', () => {
+    const post: PostLike = {
+      ...basePost,
+      status: 'published',
+      draft: {
+        title: 'Geheim',
+        blocks: [],
+        postDate: new Date('2026-05-06T00:00:00.000Z'),
+        country: 'DE',
+        placeName: 'Ort',
+        lat: 1,
+        lng: 2,
+        savedAt: new Date('2026-05-07T08:30:00.000Z'),
+      },
+    };
+    expect(toPostDto(post)).not.toHaveProperty('draft');
+    expect(toEditorPostDto(post).draft?.title).toBe('Geheim');
   });
 
   it('maps an attached draft snapshot, ISO-stringifying its dates', () => {
-    const dto = toPostDto({
+    const dto = toEditorPostDto({
       ...basePost,
       status: 'published',
       publishedAt: new Date('2026-05-04T00:00:00.000Z'),
@@ -111,7 +131,7 @@ describe('toPostDto', () => {
   });
 
   it('omits optional draft fields that are absent', () => {
-    const dto = toPostDto({
+    const dto = toEditorPostDto({
       ...basePost,
       status: 'published',
       draft: {
@@ -329,7 +349,7 @@ describe('track fields on posts', () => {
   });
 
   it('maps them on the draft snapshot too', () => {
-    const dto = toPostDto({
+    const dto = toEditorPostDto({
       ...basePost,
       status: 'published',
       draft: {

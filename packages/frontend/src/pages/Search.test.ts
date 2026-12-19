@@ -1,23 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import type { PostDto } from '@stb/shared';
+import type { PublicPostHead } from '@stb/shared';
 import { api } from '../lib/api.js';
 import Search from './Search.svelte';
 
-function post(id: string, title: string, over: Partial<PostDto> = {}): PostDto {
+function post(id: string, title: string, over: Partial<PublicPostHead> = {}): PublicPostHead {
   return {
     id,
     title,
-    blocks: [],
     postDate: '2026-01-01T00:00:00.000Z',
     country: 'DE',
     placeName: 'Ort',
-    lat: 0,
-    lng: 0,
-    status: 'published',
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
     ...over,
   };
 }

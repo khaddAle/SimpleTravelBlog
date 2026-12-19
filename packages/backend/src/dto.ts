@@ -120,6 +120,10 @@ export function imageIdsInBlocks(blocks: Block[]): string[] {
   return [...seen];
 }
 
+/**
+ * The published view of a post. Never carries the pending draft, so it is safe
+ * for public routes; editor routes use {@link toEditorPostDto}.
+ */
 export function toPostDto(
   p: PostLike,
   tripShortId?: string,
@@ -141,9 +145,16 @@ export function toPostDto(
     ...(images ? { images } : {}),
     status: p.status,
     ...(p.publishedAt ? { publishedAt: p.publishedAt.toISOString() } : {}),
-    ...(p.draft ? { draft: toPostDraft(p.draft) } : {}),
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),
+  };
+}
+
+/** Editor view: the post plus its pending draft. Only for routes behind a login. */
+export function toEditorPostDto(p: PostLike, tripShortId?: string): PostDto {
+  return {
+    ...toPostDto(p, tripShortId),
+    ...(p.draft ? { draft: toPostDraft(p.draft) } : {}),
   };
 }
 
