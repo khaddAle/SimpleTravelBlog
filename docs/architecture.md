@@ -38,11 +38,23 @@ bucket, and the environment variables it validates at boot (`src/config.ts`).
 
 ### Auth (login → CSRF-protected mutation → logout)
 
-Sessions live in Redis (`sess:<sid>` → `{userId, csrfSecret}`); the session id is
+Sessions live in Redis (`sess:<sid>` → `{userId, csrfSecret, sessionVersion}`) and
+end a fixed 14 days after login; use does not extend them. The session id is
 delivered as a signed, HttpOnly, SameSite=Lax cookie. CSRF uses a double-submit
 token: the per-session `csrfSecret` is mirrored into a readable `csrf` cookie and
 must be echoed in `X-CSRF-Token` on mutations (verified constant-time against the
-session). Login is rate-limited per `<username>:<ip>` (6 failures / 15 min → 429).
+session). Login is rate-limited per `<username>:<ip>` (6 failures / 15 min → 429);
+an attempt is counted before the password check, so parallel logins count too.
+
+A session is valid only while its `sessionVersion` equals the user's (absent = 0).
+A password change, an admin reset and a deactivation raise the user's number,
+which ends every session of that user. The browser that changes its own password
+gets a new session in the same response.
+
+`<ip>` is the last public address in `X-Forwarded-For`: the app trusts the header
+only from proxies with a private or loopback address (`trustProxy` in `app.ts`),
+so values sent by the client are ignored. IPv6 clients are counted by their /64
+network, because one customer can use every address in it.
 
 ```mermaid
 sequenceDiagram
@@ -51,23 +63,30 @@ sequenceDiagram
   participant M as Mongo
   participant R as Redis
   B->>F: POST /api/auth/login { username, password }
-  F->>R: isLoginLimited(user:ip)?
+  F->>R: INCR loginfails:<user>:<ip> (EX 900 on first)
+  Note over F: 7th attempt or later: 429, no password check
   F->>M: User.findOne({ username })
   F->>F: argon2.verify(hash, password)
   alt success
-    F->>R: clearLoginFailures · SET sess:<sid> {userId, csrfSecret} EX ttl
+    F->>R: DEL loginfails:<user>:<ip> · SET sess:<sid> {userId, csrfSecret, sessionVersion} EX ttl
     F-->>B: 200 + Set-Cookie sid (HttpOnly) + csrf (readable)
   else fail
-    F->>R: INCR loginfails:<user>:<ip> (EX 900 on first)
-    F-->>B: 401 (or 429 once ≥6)
+    F-->>B: 401 (429 on the 6th)
   end
   Note over B,F: later mutation
   B->>F: POST /api/... (sid cookie + X-CSRF-Token header)
   F->>R: GET sess:<sid>
-  F->>M: User.findById (reject if missing/deactivated)
+  F->>M: User.findById (reject if missing, deactivated or other sessionVersion)
   F->>F: timingSafeEqual(session.csrfSecret, header)
   F-->>B: 200 / 401 (no session) / 403 (bad CSRF)
 ```
+
+### App shell headers
+
+`index.html` is sent with a `Content-Security-Policy` (`spa.ts`): only the app's
+own files run as script, and no site may frame the app. Styles, images and
+requests are not limited, because the app uses inline styles, external map tiles
+and the place search. An inline script or a script from another host will not run.
 
 ### Image upload pipeline (multipart → 202 → SSE → WebP variants)
 
@@ -76,7 +95,9 @@ type, reserves an image shortId, registers an upload channel, and returns `202`
 immediately with `{ uploadId, imageId }`. Transcoding then runs in the
 background: a single sharp re-encode strips all metadata (so EXIF/GPS never
 reach storage), producing a display variant (≤1600px) and a thumbnail (≤400px),
-both WebP. Before stripping, the EXIF capture date (`DateTimeOriginal`) is read
+both WebP. Inputs over 110 megapixels are rejected. Up to
+`IMAGE_PIPELINE_CONCURRENCY` images are processed at once, but one over 25
+megapixels is processed alone, because decoding it can need up to about 1 GB. Before stripping, the EXIF capture date (`DateTimeOriginal`) is read
 from the input and persisted as `Image.takenAt` — the *only* metadata retained,
 and only in the database; GPS and everything else still never reach the stored
 objects. `takenAt` drives the picker/library "Aufnahmedatum" sort; images
@@ -134,8 +155,8 @@ block text on every save (german `$text` index).
 
 A published post may also carry an optional, **typed** `draft` subdocument: a
 snapshot of the editable fields written by the editor's autosave so an
-in-progress edit never reaches readers (the public DTO mapper never projects
-`draft`). Its mere presence is the authoritative `hasPendingDraft` flag exposed
+in-progress edit never reaches readers (only the editor mapper `toEditorPostDto`
+adds `draft`; public routes cannot). Its mere presence is the authoritative `hasPendingDraft` flag exposed
 on the post DTO and summary. "Veröffentlichen" promotes the draft to the
 top-level fields and clears it; "Änderungen verwerfen" drops it. Draft writes
 save with `timestamps: false`, so `updatedAt` (which readers/sitemap rely on)
@@ -154,6 +175,7 @@ erDiagram
     string passwordHash "argon2id"
     enum   role "admin | editor"
     date   deactivatedAt "nullable"
+    number sessionVersion "optional, raised to end all sessions"
   }
   POST {
     string shortId "unique 6-char"
@@ -207,7 +229,12 @@ erDiagram
 
 Indexes: `User.username` unique · `Post.shortId` unique, `postDate -1`,
 `country`, `tripId`, `searchText` text (german) · `Trip.shortId`+`name` unique ·
-`Image.shortId` unique · `Track.shortId` unique.
+`Image.shortId` unique, `takenAt` · `Track.shortId` unique.
+
+`autoIndex` is off in production. Instead `bootstrap/ensureIndexes.ts` creates
+missing indexes at every start and logs one line per collection
+(`Indexes of users: 1 before, 2 after, 0 failed`). An index that cannot be built,
+for example because of duplicates, is logged and does not stop the app.
 
 ### GPS tracks
 
@@ -225,7 +252,7 @@ the result.
 
 ### Infrastructure adapters
 - **Redis** (`src/redis/`): Sentinel-aware client factory; session store
-  (`sess:<sid>` → `{userId, csrfSecret}`, sliding TTL) and login rate limiter
+  (`sess:<sid>` → `{userId, csrfSecret, sessionVersion}`, fixed TTL) and login rate limiter
   (`loginfails:<user>:<ip>`, windowed counter).
 - **Object storage** (`src/storage/s3.ts`): MinIO/S3 wrapper (put/get/delete),
   client injectable for tests.

@@ -90,6 +90,13 @@ describe('SPA static serving', () => {
     expect(res.headers['cache-control']).toBe('no-cache');
   });
 
+  it.each(['/', '/archiv/2024'])('restricts scripts and framing on the shell (%s)', async (url) => {
+    const res = await request(app.server).get(url);
+    expect(res.headers['content-security-policy']).toBe(
+      "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    );
+  });
+
   it('still serves API/health routes without shadowing them', async () => {
     const res = await request(app.server).get('/healthz');
     expect(res.status).toBe(200);

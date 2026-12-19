@@ -54,6 +54,9 @@ export function registerUserRoutes(app: FastifyInstance, ctx: RouteContext): voi
       user.deactivatedAt = data.deactivated ? new Date() : null;
     }
 
+    // End the user's sessions. They stay ended if the user is reactivated.
+    if (data.password !== undefined || data.deactivated) user.$inc('sessionVersion', 1);
+
     await user.save();
     return { user: toUserListItem(user.toObject()) };
   });

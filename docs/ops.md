@@ -41,9 +41,23 @@ Operationally relevant variables:
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_FORCE_PATH_STYLE` | Object storage wiring. |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Object storage credentials (secret). |
 | `SESSION_COOKIE_SECRET` / `CSRF_COOKIE_SECRET` | Cookie signing (secret, ≥16 chars). |
-| `SESSION_TTL_SECONDS` | Session lifetime (default 14 days, sliding). |
+| `SESSION_TTL_SECONDS` | Session lifetime from login (default 14 days). Use does not extend it. |
 | `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD` | First-run admin (see below). |
 | `MAX_UPLOAD_BYTES` | Upload size cap (default 20 MiB). |
+
+## Reverse proxy
+
+Run the app behind a proxy that reaches it from a **private or loopback address**
+and appends the client address to `X-Forwarded-For`. The app ignores that header
+from any other address. If the proxy does not append the client address, all
+clients share one address, and so one login limit per username.
+
+## Indexes
+
+At every start the app creates missing MongoDB indexes and logs one line per
+collection, such as `Indexes of users: 1 before, 2 after, 0 failed`. A failure is
+logged with its reason and does not stop the app. Duplicates must be removed
+before a unique index can be built; the next start then creates it.
 
 ## First-run admin bootstrap
 
@@ -59,7 +73,8 @@ Admins manage accounts in the admin UI (or via the API):
 - `GET /api/users` — list.
 - `POST /api/users` — create an `admin` or `editor` (username, password, role).
 - `PATCH /api/users/:id` — change a user's password or role, or deactivate /
-  reactivate them (`deactivated: true|false`).
+  reactivate them (`deactivated: true|false`). A new password or a deactivation
+  ends all sessions of that user.
 
 See [api.md](./api.md) for the full surface.
 

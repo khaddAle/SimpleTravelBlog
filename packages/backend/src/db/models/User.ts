@@ -14,6 +14,9 @@ const userSchema = new Schema(
     passwordHash: { type: String, required: true },
     role: { type: String, enum: ['admin', 'editor'], required: true },
     deactivatedAt: { type: Date },
+    // Raised to end all sessions of the user: a session is valid only while it
+    // carries the same number. Absent counts as 0.
+    sessionVersion: { type: Number },
   },
   { timestamps: true },
 );

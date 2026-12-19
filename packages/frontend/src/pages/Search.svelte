@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { PostDto, TripDto } from '@stb/shared';
+  import type { PublicPostHead, TripDto } from '@stb/shared';
   import { api, type PublicSearchQuery } from '../lib/api.js';
   import { countryName } from '../lib/countries.js';
   import SiteHeader from '../components/SiteHeader.svelte';
@@ -19,7 +19,7 @@
   let trips = $state<TripDto[]>([]);
   let countries = $state<string[]>([]);
   let months = $state<number[]>([]);
-  let results = $state<PostDto[]>([]);
+  let results = $state<PublicPostHead[]>([]);
   let count = $state(0);
   let ready = $state(false);
   let searched = $state(false);

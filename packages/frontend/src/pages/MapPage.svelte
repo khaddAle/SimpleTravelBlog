@@ -5,6 +5,7 @@
   import type { TripDto } from '@stb/shared';
   import { api, type MapPoint } from '../lib/api.js';
   import { countryName } from '../lib/countries.js';
+  import { mapPopup } from '../lib/mapPopup.js';
   import { visiblePoints, spreadOverlaps } from '../lib/mapViewport.js';
   import SiteHeader from '../components/SiteHeader.svelte';
   import SiteFooter from '../components/SiteFooter.svelte';
@@ -74,10 +75,7 @@
     const markers = spreadOverlaps(points).map((point) => {
       const marker = L.marker([point.lat, point.lng], { icon: dotIcon })
         .addTo(map)
-        .bindPopup(
-          `<a class="map-pop" href="#/beitrag/${point.id}">${point.title}</a>` +
-            `<span class="map-pop-where">${point.placeName}, ${countryName(point.country)}</span>`,
-        );
+        .bindPopup(mapPopup(point));
       // Hovering a pin highlights its list row, and vice versa.
       marker.on('mouseover', () => (highlightId = point.id));
       marker.on('mouseout', () => (highlightId = null));

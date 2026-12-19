@@ -114,6 +114,11 @@ describe('images integration', () => {
     expect(noCsrf.status).toBe(403);
   });
 
+  it('keeps no finished decoder in memory', async () => {
+    await uploadImage();
+    expect(sharp.cache().items).toEqual({ current: 0, max: 0 });
+  });
+
   it('rejects an unsupported mime type with 415', async () => {
     const res = await auth.agent
       .post('/api/images/upload')

@@ -63,6 +63,50 @@ describe('createSemaphore', () => {
     expect(sem.active).toBe(0);
   });
 
+  it('runs an exclusive task alone, and keeps the order of arrival', async () => {
+    const sem = createSemaphore(3);
+    const log: string[] = [];
+    const gates = [deferred(), deferred(), deferred()];
+    const task = (name: string, gate?: Promise<void>) => async (): Promise<void> => {
+      log.push(`${name} start`);
+      await gate;
+      log.push(`${name} end`);
+    };
+
+    const all = [
+      sem.run(task('a', gates[0]!.promise)),
+      sem.run(task('b', gates[1]!.promise)),
+      sem.runExclusive(task('big', gates[2]!.promise)),
+      sem.run(task('c')), // a slot is free, but the exclusive task came first
+    ];
+    await new Promise((r) => setTimeout(r));
+    expect(log).toEqual(['a start', 'b start']);
+
+    gates[0]!.resolve();
+    await all[0];
+    expect(log).not.toContain('big start');
+    gates[1]!.resolve();
+    await all[1];
+    await new Promise((r) => setTimeout(r));
+    expect(log.at(-1)).toBe('big start');
+    expect(sem.active).toBe(3);
+
+    gates[2]!.resolve();
+    await Promise.all(all);
+    expect(log.slice(-3)).toEqual(['big end', 'c start', 'c end']);
+    expect(sem.active).toBe(0);
+  });
+
+  it('frees all slots when an exclusive task throws', async () => {
+    const sem = createSemaphore(2);
+    await expect(
+      sem.runExclusive(async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
+    expect(sem.active).toBe(0);
+  });
+
   it('wakes queued waiters in FIFO order', async () => {
     const sem = createSemaphore(1);
     const order: number[] = [];

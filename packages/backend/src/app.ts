@@ -47,12 +47,22 @@ export interface AppDeps {
  * build it directly and drive it with supertest/inject.
  */
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: deps.logger ?? false, trustProxy: true });
+  // Trust X-Forwarded-For only from proxies with a private address. `req.ip` is
+  // then the last public address in the header, which the outermost proxy added
+  // itself; values sent by the client are ignored.
+  const app = Fastify({
+    logger: deps.logger ?? false,
+    trustProxy: 'loopback, uniquelocal',
+  });
 
   // Pin libvips to one thread per pipeline: without this each concurrent sharp
   // decode spawns `cores` threads, multiplying CPU and memory. Global and
   // idempotent, so a per-buildApp call is harmless in tests.
   sharp.concurrency(1);
+  // The operation cache would keep the decoders of finished images alive, which
+  // is hundreds of MB for large progressive JPEGs and not counted in its limit.
+  // Uploads never repeat an operation, so it has no benefit here.
+  sharp.cache(false);
 
   await app.register(sensible);
   await app.register(cookie);

@@ -16,6 +16,15 @@ which are ObjectIds on the admin endpoints.
 - **Errors**: `400` invalid payload · `401` no session · `403` CSRF/role ·
   `404` not found · `409` conflict (duplicate / referenced) · `415` bad upload type.
 
+## Account
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/auth/login` | Body: `loginRequestSchema`. Sets the `sid` and `csrf` cookies. `429` from the 6th failure per username and address within 15 min. |
+| GET | `/api/auth/me` | The logged-in user. |
+| POST | `/api/auth/change-password` | Body: `changePasswordRequestSchema`. Ends all sessions of the user and sets new cookies, so only this browser stays logged in. `400 { error:'invalid_current_password' }` if the old password is wrong, `429` from the 6th failure within 15 min. |
+| POST | `/api/auth/logout` | Ends this session. |
+
 ## Authoring (session required)
 
 | Method | Path | Notes |
@@ -49,17 +58,16 @@ which are ObjectIds on the admin endpoints.
 |---|---|---|
 | GET | `/api/users` | List users. |
 | POST | `/api/users` | Create. Body: `createUserRequestSchema`. → `201`. |
-| PATCH | `/api/users/:id` | Update password / role / `deactivated`. |
+| PATCH | `/api/users/:id` | Update password / role / `deactivated`. A new password or a deactivation ends all sessions of that user, including the admin's own when they reset their own password here. |
 
 ## Public (no auth, published content only)
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/public/posts` | Published posts, paginated (full DTOs). |
-| GET | `/api/public/posts/heads` | Published post **heads** (no `blocks`), newest first; `?limit`. Feeds list views (landing, archive, next-post). → `{ posts: PublicPostHead[] }`. |
-| GET | `/api/public/posts/:shortId` | Single published post (`404` for drafts). Carries an `images` sidecar map `{ [imageId]: { width, height } }` for the image/gallery blocks it references — server-provided dimensions so the reader renders orientation-aware (portrait) singles and shortest-column masonry galleries with no layout shift. List/search responses omit it. |
-| GET | `/api/public/posts/:shortId/tracks` | `publicTrackDataSchema`: thinned track points, stats, moving intervals and the computed photo placement (`imageId`, track, time, where) — no filenames or capture times. `404` without tracks. Loaded lazily by the post page. |
-| GET | `/api/public/search` | `searchQuerySchema`: folded substring + country + trip + date range. |
+| GET | `/api/public/posts/heads` | Published post **heads** (no `blocks`), newest first; `?limit`. Feeds list views (landing, archive, next-post); there is no public list of full posts. → `{ posts: PublicPostHead[] }`. |
+| GET | `/api/public/posts/:shortId` | Single published post (`404` for drafts), without the pending `draft`. Carries an `images` sidecar map `{ [imageId]: { width, height } }` for the image/gallery blocks it references — server-provided dimensions so the reader renders orientation-aware (portrait) singles and shortest-column masonry galleries with no layout shift. Heads and search omit it. |
+| GET | `/api/public/posts/:shortId/tracks` | `publicTrackDataSchema`: thinned track points, stats, moving intervals and the computed photo placement (`imageId`, track, time, where) — no filenames. Track times, and through them the capture times of placed photos, are public on purpose: the replay shows them. `404` without tracks. Loaded lazily by the post page. |
+| GET | `/api/public/search` | `searchQuerySchema`: folded substring + country + trip + date range. → `{ posts: PublicPostHead[], total }`, at most 100. Without a cover, `coverImageId` is the first image in the post. |
 | GET | `/api/public/facets` | `{ countries, months }` for the Suche filters — server-computed so the options stay complete past the first page. |
 | GET | `/api/public/trips` | Trips that have ≥1 published post. |
 | GET | `/api/public/map` | Located published posts → `{ points, unlocatedCount }`. Each point carries `tripId` (trip shortId) when set, for the Karte's Reise filter. |

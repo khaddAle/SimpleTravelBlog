@@ -384,15 +384,6 @@ export const api = {
   },
 
   // --- public (anonymous reader) ---
-  async publicPosts(page = 1, pageSize = 20): Promise<Paginated<PostDto>> {
-    const res = await request<{
-      posts: PostDto[];
-      page: number;
-      pageSize: number;
-      total: number;
-    }>(`/api/public/posts${toQueryString({ page, pageSize })}`);
-    return { items: res.posts, page: res.page, pageSize: res.pageSize, total: res.total };
-  },
   /** Lightweight published post heads for list views (no block bodies). */
   async publicPostHeads(limit?: number): Promise<PublicPostHead[]> {
     return (
@@ -404,8 +395,8 @@ export const api = {
   async publicPost(id: string): Promise<PostDto> {
     return (await request<{ post: PostDto }>(`/api/public/posts/${id}`)).post;
   },
-  async publicSearch(query: PublicSearchQuery): Promise<PostDto[]> {
-    const res = await request<{ posts: PostDto[]; total: number }>(
+  async publicSearch(query: PublicSearchQuery): Promise<PublicPostHead[]> {
+    const res = await request<{ posts: PublicPostHead[]; total: number }>(
       `/api/public/search${toQueryString({ ...query })}`,
     );
     return res.posts;

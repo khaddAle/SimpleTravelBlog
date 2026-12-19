@@ -9,7 +9,12 @@ import * as pipeline from '../../src/images/pipeline.js';
 // to end.
 vi.mock('../../src/images/pipeline.js', async (importActual) => {
   const actual = await importActual<typeof import('../../src/images/pipeline.js')>();
-  return { ...actual, processImage: vi.fn() };
+  return {
+    ...actual,
+    processImage: vi.fn(),
+    // The file content decides, so no test needs a real 25-megapixel image.
+    isLargeImage: async (input: Buffer) => input.toString() === 'img-99',
+  };
 });
 
 const processImage = vi.mocked(pipeline.processImage);
@@ -114,6 +119,23 @@ describe('upload concurrency + backlog gating', () => {
       expect(parseSse(sse.text).some((e) => e.type === 'done')).toBe(true);
     }
     expect(peak).toBe(3);
+  });
+
+  it('processes a large image alone', async () => {
+    ({ app } = await buildTestApp({ IMAGE_PIPELINE_CONCURRENCY: '3' }));
+    auth = await authedAgent(app);
+
+    const large = await upload(99);
+    await until(() => inflight === 1);
+    const small = [await upload(1), await upload(2)];
+    await new Promise((r) => setTimeout(r, 20));
+    expect(inflight).toBe(1);
+
+    release();
+    for (const res of [large, ...small]) {
+      const sse = await auth.agent.get(`/api/images/upload/${res.body.uploadId}/progress`);
+      expect(parseSse(sse.text).some((e) => e.type === 'done')).toBe(true);
+    }
   });
 
   it('replies 429 + Retry-After once the accepted-upload backlog is full', async () => {

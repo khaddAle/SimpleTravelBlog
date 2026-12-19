@@ -1,10 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import {
-  paginationQuerySchema,
-  searchQuerySchema,
-  imageVariantSchema,
-} from '@stb/shared';
+import { searchQuerySchema, imageVariantSchema } from '@stb/shared';
 import { Post } from '../db/models/Post.js';
 import { Trip } from '../db/models/Trip.js';
 import { Image } from '../db/models/Image.js';
@@ -70,27 +66,6 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: RouteContext): v
     return tripShortIdsByObjectId(ids);
   }
 
-  app.get('/api/public/posts', async (req) => {
-    const { page, pageSize } = paginationQuerySchema.parse(req.query ?? {});
-    const [total, posts] = await Promise.all([
-      Post.countDocuments(PUBLISHED),
-      Post.find(PUBLISHED)
-        .sort({ postDate: -1 })
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
-        .lean(),
-    ]);
-    const tripMap = await attachTripShortIds(posts);
-    return {
-      posts: posts.map((p) =>
-        toPostDto(p, p.tripId ? tripMap.get(String(p.tripId)) : undefined),
-      ),
-      page,
-      pageSize,
-      total,
-    };
-  });
-
   app.get('/api/public/posts/heads', async (req) => {
     const { limit } = headsQuerySchema.parse(req.query ?? {});
     let query = Post.find(PUBLISHED, HEAD_PROJECTION).sort({ postDate: -1 });
@@ -105,7 +80,10 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: RouteContext): v
   });
 
   app.get<{ Params: { shortId: string } }>('/api/public/posts/:shortId', async (req) => {
-    const post = await Post.findOne({ shortId: req.params.shortId, ...PUBLISHED }).lean();
+    const post = await Post.findOne(
+      { shortId: req.params.shortId, ...PUBLISHED },
+      { draft: 0, searchText: 0, searchFold: 0 },
+    ).lean();
     if (!post) throw app.httpErrors.notFound('post not found');
     const tripMap = post.tripId
       ? await tripShortIdsByObjectId([String(post.tripId)])
@@ -136,8 +114,9 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: RouteContext): v
   });
 
   // GPS tracks of a published post, loaded lazily by the reader so the post
-  // response stays small. Photo placement is computed here; filenames and
-  // capture times never leave the server.
+  // response stays small. Photo placement is computed here; filenames never
+  // leave the server. Track times and the times of placed photos are public on
+  // purpose: the replay clock shows them.
   app.get<{ Params: { shortId: string } }>(
     '/api/public/posts/:shortId/tracks',
     async (req) => {
@@ -179,12 +158,23 @@ export function registerPublicRoutes(app: FastifyInstance, ctx: RouteContext): v
     }
 
     const { filter, sort } = buildPublishedSearch(parsed.data, tripObjectId);
-    const posts = await Post.find(filter).sort(sort).limit(SEARCH_LIMIT).lean();
+    // Blocks are loaded only to find a fallback thumbnail; they are not sent.
+    const posts = await Post.find(filter, { ...HEAD_PROJECTION, blocks: 1 })
+      .sort(sort)
+      .limit(SEARCH_LIMIT)
+      .lean();
 
     const tripMap = await attachTripShortIds(posts);
     return {
       posts: posts.map((p) =>
-        toPostDto(p, p.tripId ? tripMap.get(String(p.tripId)) : undefined),
+        toPublicPostHead(
+          {
+            ...p,
+            coverImageId:
+              p.coverImageId ?? imageIdsInBlocks((p.blocks ?? []) as Block[])[0] ?? null,
+          },
+          p.tripId ? tripMap.get(String(p.tripId)) : undefined,
+        ),
       ),
       total: posts.length,
     };

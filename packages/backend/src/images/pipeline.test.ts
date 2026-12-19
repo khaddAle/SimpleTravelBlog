@@ -1,8 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import sharp from 'sharp';
-import { processImage, DISPLAY_MAX, THUMB_MAX } from './pipeline.js';
+import { isLargeImage, processImage, DISPLAY_MAX, MAX_INPUT_PIXELS, THUMB_MAX } from './pipeline.js';
 import { hasExif } from './exif.js';
 import { makeJpegWithGps, makeJpegWithDateTaken, makePng } from '../../tests/fixtures.js';
+
+describe('isLargeImage', () => {
+  it('compares the pixel count with the threshold', async () => {
+    const input = await makePng({ width: 64, height: 48 });
+    expect(await isLargeImage(input, 64 * 48 - 1)).toBe(true);
+    expect(await isLargeImage(input, 64 * 48)).toBe(false);
+    expect(await isLargeImage(input)).toBe(false);
+  });
+
+  it('leaves an unreadable file to the pipeline', async () => {
+    expect(await isLargeImage(Buffer.from('no image'))).toBe(false);
+  });
+});
 
 describe('processImage', () => {
   it('produces two WebP variants', async () => {
@@ -44,6 +57,16 @@ describe('processImage', () => {
     const thumbMeta = await sharp(thumb).metadata();
     expect(thumbMeta.width).toBe(THUMB_MAX);
     void display;
+  });
+
+  it('rejects an image with more pixels than the limit', async () => {
+    const input = await makePng({ width: 64, height: 48 });
+    await expect(processImage(input, 64 * 48 - 1)).rejects.toThrow(/pixel limit/);
+    await expect(processImage(input, 64 * 48)).resolves.toMatchObject({ width: 64 });
+  });
+
+  it('accepts photos of 108-megapixel cameras by default', () => {
+    expect(MAX_INPUT_PIXELS).toBeGreaterThanOrEqual(12_000 * 9_000);
   });
 
   it('does not enlarge images smaller than the bounds', async () => {

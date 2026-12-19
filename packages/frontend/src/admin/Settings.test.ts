@@ -211,6 +211,16 @@ describe('Settings', () => {
       expect(await screen.findByText('Das aktuelle Passwort ist falsch.')).toBeInTheDocument();
     });
 
+    it('says so when there were too many attempts', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(api, 'changePassword').mockRejectedValue(new ApiError(429, 'too many'));
+      render(Settings);
+      await screen.findByLabelText('Seitentitel');
+      await fillPassword(user, 'wrong-old', 'new-secret-1', 'new-secret-1');
+      await user.click(screen.getByRole('button', { name: 'Passwort ändern' }));
+      expect(await screen.findByText('Zu viele Versuche. Bitte später erneut.')).toBeInTheDocument();
+    });
+
     it('rejects a confirmation mismatch client-side without calling the API', async () => {
       const user = userEvent.setup();
       const change = vi.spyOn(api, 'changePassword').mockResolvedValue();
