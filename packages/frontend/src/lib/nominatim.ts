@@ -57,7 +57,7 @@ export async function geocode(query: string, limit = 5): Promise<GeocodeResult[]
   const rows = (await res.json()) as unknown;
   if (!Array.isArray(rows)) return [];
 
-  return rows
+  const results = rows
     .map((row): GeocodeResult | null => {
       const r = row as NominatimRow;
       const lat = Number(r.lat);
@@ -68,6 +68,11 @@ export async function geocode(query: string, limit = 5): Promise<GeocodeResult[]
       return { displayName: r.display_name, lat, lng };
     })
     .filter((r): r is GeocodeResult => r !== null);
+
+  // Nominatim can list one place twice (e.g. town and municipality) under the
+  // same name. Keep the first, most relevant one: the name identifies a result.
+  const seen = new Set<string>();
+  return results.filter((r) => !seen.has(r.displayName) && seen.add(r.displayName));
 }
 
 /**

@@ -31,6 +31,24 @@ describe('geocode', () => {
     expect(results).toEqual([{ displayName: 'Berlin, Deutschland', lat: 52.52, lng: 13.405 }]);
   });
 
+  it('keeps only the first of several places with the same name', async () => {
+    // Nominatim lists e.g. a town and its municipality separately. The result
+    // lists use the name as key, and the user could not tell them apart.
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => [
+        { display_name: 'Bergen, Norwegen', lat: '60.39', lon: '5.32' },
+        { display_name: 'Bergen, Niedersachsen', lat: '52.81', lon: '9.96' },
+        { display_name: 'Bergen, Norwegen', lat: '60.4', lon: '5.4' },
+      ],
+    });
+    expect(await geocode('Bergen')).toEqual([
+      { displayName: 'Bergen, Norwegen', lat: 60.39, lng: 5.32 },
+      { displayName: 'Bergen, Niedersachsen', lat: 52.81, lng: 9.96 },
+    ]);
+  });
+
   it('drops malformed rows', async () => {
     fetchMock.mockResolvedValue({
       ok: true,
