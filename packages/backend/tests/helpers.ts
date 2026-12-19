@@ -6,6 +6,7 @@ import type { S3Client } from '@aws-sdk/client-s3';
 import { loadConfig } from '../src/config.js';
 import { buildApp } from '../src/app.js';
 import type { ObjectStorage } from '../src/storage/s3.js';
+import type { ProgressHub } from '../src/images/progress.js';
 import { User } from '../src/db/models/User.js';
 import { hashPassword } from '../src/auth/hash.js';
 import type { Role } from '../src/auth/requireAuth.js';
@@ -61,6 +62,7 @@ export interface TestApp {
  */
 export async function buildTestApp(
   envOverrides: Record<string, string | undefined> = {},
+  deps: { progress?: ProgressHub } = {},
 ): Promise<TestApp> {
   const redis = new RedisMock() as unknown as Redis;
   const storage = createMemoryStorage();
@@ -75,7 +77,7 @@ export async function buildTestApp(
     CSRF_COOKIE_SECRET: 'y'.repeat(32),
     ...envOverrides,
   });
-  const app = await buildApp({ redis, config, storage });
+  const app = await buildApp({ redis, config, storage, ...deps });
   await app.ready();
   return { app, redis, storage };
 }

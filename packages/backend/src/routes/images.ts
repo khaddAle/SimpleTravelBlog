@@ -4,7 +4,7 @@ import { imageListQuerySchema } from '@stb/shared';
 import { Image } from '../db/models/Image.js';
 import { Track } from '../db/models/Track.js';
 import { generateUniqueShortId } from '../lib/shortId.js';
-import { processImage } from '../images/pipeline.js';
+import { isLargeImage, processImage } from '../images/pipeline.js';
 import { toImageDto } from '../dto.js';
 import {
   imageIdsInUse,
@@ -118,17 +118,19 @@ export function registerImageRoutes(app: FastifyInstance, ctx: RouteContext): vo
       // over the SSE channel. Wrapping the whole pipeline bounds the buffer's
       // hold time to the slot, and runPipeline never rejects (internal
       // try/catch → SSE error event), so `.finally` reliably decrements.
-      void limiter
-        .run(() =>
-          runPipeline({
-            uploadId,
-            imageId,
-            buffer,
-            filename: file.filename,
-            mime: file.mimetype,
-            uploaderId: req.authUser!.id,
-          }),
-        )
+      const pipeline = (): Promise<void> =>
+        runPipeline({
+          uploadId,
+          imageId,
+          buffer,
+          filename: file.filename,
+          mime: file.mimetype,
+          uploaderId: req.authUser!.id,
+        });
+      // A large image is decoded alone: several at once could exceed the
+      // container's memory.
+      void isLargeImage(buffer)
+        .then((large) => (large ? limiter.runExclusive(pipeline) : limiter.run(pipeline)))
         .finally(() => {
           acceptedInFlight--;
         });
@@ -151,6 +153,9 @@ export function registerImageRoutes(app: FastifyInstance, ctx: RouteContext): vo
       }
 
       reply.hijack();
+      // The client may have left during the checks above; its `close` event is
+      // then already gone, so nothing would end a subscription.
+      if (req.raw.socket.destroyed) return;
       const raw = reply.raw;
       raw.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -158,11 +163,16 @@ export function registerImageRoutes(app: FastifyInstance, ctx: RouteContext): vo
         Connection: 'keep-alive',
       });
 
-      const off = await progress.subscribe(uploadId, (event) => {
+      // Registered before subscribing: the stream can close while the
+      // subscription is still starting, and must not leave it open.
+      const closed = new Promise<void>((resolve) => {
+        raw.on('close', resolve);
+      });
+      const unsubscribe = await progress.subscribe(uploadId, (event) => {
         raw.write(`data: ${JSON.stringify(event)}\n\n`);
         if (event.type !== 'progress') raw.end();
       });
-      req.raw.on('close', off);
+      void closed.then(unsubscribe);
     },
   );
 

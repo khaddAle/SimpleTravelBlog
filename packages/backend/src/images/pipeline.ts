@@ -20,6 +20,16 @@ import { readTakenAt } from './exif.js';
 export const DISPLAY_MAX = 1600;
 export const THUMB_MAX = 400;
 export const WEBP_QUALITY = 80;
+/**
+ * Largest input that is decoded. Covers 108-megapixel phone photos; the limit
+ * keeps the memory peak of a single image below the container limit.
+ */
+export const MAX_INPUT_PIXELS = 110_000_000;
+/**
+ * Above this, an image is processed alone (see {@link isLargeImage}). The worst
+ * formats need about 9 bytes per pixel while decoding.
+ */
+export const LARGE_IMAGE_PIXELS = 25_000_000;
 
 export interface ProcessedImage {
   display: Buffer;
@@ -31,8 +41,28 @@ export interface ProcessedImage {
   takenAt?: Date;
 }
 
-export async function processImage(input: Buffer): Promise<ProcessedImage> {
-  const base = sharp(input).rotate();
+/**
+ * Whether the image is so large that nothing else should be decoded beside it.
+ * Reads only the header. An unreadable file counts as small: the pipeline then
+ * reports the error.
+ */
+export async function isLargeImage(
+  input: Buffer,
+  threshold: number = LARGE_IMAGE_PIXELS,
+): Promise<boolean> {
+  try {
+    const { width, height } = await sharp(input).metadata();
+    return width * height > threshold;
+  } catch {
+    return false;
+  }
+}
+
+export async function processImage(
+  input: Buffer,
+  maxInputPixels: number = MAX_INPUT_PIXELS,
+): Promise<ProcessedImage> {
+  const base = sharp(input, { limitInputPixels: maxInputPixels }).rotate();
   const takenAt = await readTakenAt(input);
 
   // `resolveWithObject` returns the encoded buffer alongside its final

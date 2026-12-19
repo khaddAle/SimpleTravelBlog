@@ -6,23 +6,43 @@
  */
 export interface Semaphore {
   run<T>(fn: () => Promise<T>): Promise<T>;
+  /** Like `run`, but takes every slot, so nothing else runs beside `fn`. */
+  runExclusive<T>(fn: () => Promise<T>): Promise<T>;
   /** Slots currently in use — for tests and observability. */
   readonly active: number;
 }
 
 export function createSemaphore(max: number): Semaphore {
   let active = 0;
-  const waiters: (() => void)[] = [];
+  const waiters: { slots: number; wake: () => void }[] = [];
 
-  const release = (): void => {
-    const wake = waiters.shift();
-    if (wake) {
-      // Hand the freed slot straight to the next waiter without touching
-      // `active` — it never dips between release and acquire, so an arriving
-      // caller can never race in and over-subscribe the cap.
-      wake();
+  const acquire = async (slots: number): Promise<void> => {
+    // Queue behind earlier waiters even if a slot is free: otherwise a stream
+    // of small tasks could keep an exclusive one waiting forever.
+    if (waiters.length === 0 && active + slots <= max) {
+      active += slots;
     } else {
-      active--;
+      await new Promise<void>((wake) => waiters.push({ slots, wake }));
+    }
+  };
+
+  const release = (slots: number): void => {
+    active -= slots;
+    // Take the slots on behalf of each woken waiter right here, so a caller
+    // arriving before it resumes cannot over-subscribe the cap.
+    for (let next = waiters[0]; next && active + next.slots <= max; next = waiters[0]) {
+      waiters.shift();
+      active += next.slots;
+      next.wake();
+    }
+  };
+
+  const runWith = async <T>(slots: number, fn: () => Promise<T>): Promise<T> => {
+    await acquire(slots);
+    try {
+      return await fn();
+    } finally {
+      release(slots);
     }
   };
 
@@ -30,17 +50,7 @@ export function createSemaphore(max: number): Semaphore {
     get active() {
       return active;
     },
-    async run<T>(fn: () => Promise<T>): Promise<T> {
-      if (active >= max) {
-        await new Promise<void>((resolve) => waiters.push(resolve));
-      } else {
-        active++;
-      }
-      try {
-        return await fn();
-      } finally {
-        release();
-      }
-    },
+    run: (fn) => runWith(1, fn),
+    runExclusive: (fn) => runWith(max, fn),
   };
 }

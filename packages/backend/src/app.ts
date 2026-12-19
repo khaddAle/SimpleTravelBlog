@@ -59,6 +59,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // decode spawns `cores` threads, multiplying CPU and memory. Global and
   // idempotent, so a per-buildApp call is harmless in tests.
   sharp.concurrency(1);
+  // The operation cache would keep the decoders of finished images alive, which
+  // is hundreds of MB for large progressive JPEGs and not counted in its limit.
+  // Uploads never repeat an operation, so it has no benefit here.
+  sharp.cache(false);
 
   await app.register(sensible);
   await app.register(cookie);
