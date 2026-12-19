@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 
 /**
  * Connect the default mongoose connection. `autoIndex` is enabled outside
- * production so indexes are built on boot; in production indexes are managed
- * deliberately (built once) to avoid surprise foreground builds.
+ * production so indexes are built on boot. In production it stays off;
+ * `bootstrap/ensureIndexes.ts` creates missing indexes there and logs the result.
  */
 export async function connectMongo(
   uri: string,
