@@ -10,19 +10,22 @@ days old instead.
 > version that was safe on 2026-08-13 says nothing about a release pushed since.
 
 The 2026-08-13 refresh cleared all 12 open advisories (10 high) and moved the
-runtime from Node 22 to 24; `npm audit` reports 0 vulnerabilities.
+runtime from Node 22 to 24. On 2026-12-26 Node, `fastify`, `@fastify/static`, `zod`,
+`vite`, `vitest` and indirect dependencies were refreshed for security fixes.
+`npm audit` still lists dependencies of `cheerio` (no newer release) and, outside
+production, development tools.
 
 ## Runtime
 | | Version | Notes |
 |---|---|---|
-| Node | `24.21.0` (Krypton, Maintenance LTS) | ARM64 native. Pinned in `.nvmrc`, Docker base, CI setup-node. Moved off 22 (Jod) on 2026-08-13: 22 entered maintenance 2025-10-21, 24 was Active LTS until 2026-10-20, now Maintenance LTS (EOL 2028-04-30). |
-| Base image | `node:24.21.0-trixie-slim` (Debian 13, linux/arm64), pinned by digest | glibc base for sharp's prebuilt `@img` binaries + argon2. sharp bundles its own libvips (incl. HEIF), so no image libs are apt-installed. The runtime stage strips npm, npx, corepack and yarn. Alpine (musl) rejected. |
+| Node | `24.24.0` (Krypton, Maintenance LTS) | ARM64 native. Pinned in `.nvmrc`, Docker base, CI setup-node. Moved off 22 (Jod) on 2026-08-13: 22 entered maintenance 2025-10-21, 24 was Active LTS until 2026-10-20, now Maintenance LTS (EOL 2028-04-30). |
+| Base image | `node:24.24.0-trixie-slim` (Debian 13, linux/arm64), pinned by digest | glibc base for sharp's prebuilt `@img` binaries + argon2. sharp bundles its own libvips (incl. HEIF), so no image libs are apt-installed. The runtime stage strips npm, npx, corepack and yarn. Alpine (musl) rejected. |
 
 ## Backend dependencies
 | Package | Version | Why |
 |---|---|---|
-| `fastify` | `5.11.0` | HTTP server, schema validation, pino logger. |
-| `@fastify/static` | `10.1.2` | Serve built SPA assets. v10 hands `setHeaders` a `FastifyReply`, not a Node response — see `src/spa.ts`. |
+| `fastify` | `5.12.9` | HTTP server, schema validation, pino logger. |
+| `@fastify/static` | `10.1.12` | Serve built SPA assets. v10 hands `setHeaders` a `FastifyReply`, not a Node response — see `src/spa.ts`. |
 | `@fastify/multipart` | `10.1.0` | Image upload handling. |
 | `@fastify/cookie` | `11.1.2` | Session + CSRF cookies. |
 | `@fastify/sensible` | `6.0.4` | `httpErrors.unauthorized()` etc. |
@@ -34,7 +37,7 @@ runtime from Node 22 to 24; `npm audit` reports 0 vulnerabilities.
 | `heic-convert` | `2.1.0` | HEIC fallback if sharp libheif unavailable. |
 | `nanoid` | `5.1.16` | 6-char post/trip shortIds. |
 | `pino` | `10.3.1` | Structured JSON logs to stdout. |
-| `zod` | `4.4.3` | Env-var schema + API request validation. |
+| `zod` | `4.6.7` | Env-var schema + API request validation. |
 | `cheerio` | `1.2.0` | WP HTML → block parsing in importer; GPX parsing in XML mode (`src/tracks/gpx.ts`). |
 | `cookie-signature` | `1.2.2` | Cookie signing (`SESSION_COOKIE_SECRET`). |
 | `p-limit` | `7.3.1` | Concurrency cap for importer media re-uploads. |
@@ -49,9 +52,9 @@ were declared but never imported, and were removed on 2026-08-13.
 |---|---|---|
 | `typescript` | `6.0.3` | Strict mode + ESM. Held at 6 — see "TypeScript 7 blocked" below. |
 | `tsx` | `4.23.1` | `npm run dev` watch. |
-| `vitest` | `4.1.10` | Unit + integration runner. |
-| `@vitest/coverage-v8` | `4.1.10` | Native V8 coverage; 80% gate. |
-| `@vitest/ui` | `4.1.10` | Local watch UI. |
+| `vitest` | `4.1.12` | Unit + integration runner. |
+| `@vitest/coverage-v8` | `4.1.12` | Native V8 coverage; 80% gate. |
+| `@vitest/ui` | `4.1.12` | Local watch UI. |
 | `mongodb-memory-server` | `11.2.0` | In-memory Mongo (replica set) per test run. |
 | `supertest` | `7.2.2` | HTTP assertions against Fastify. |
 | `@types/supertest` | `7.2.1` | |
@@ -66,7 +69,7 @@ were declared but never imported, and were removed on 2026-08-13.
 | Package | Version | Why |
 |---|---|---|
 | `svelte` | `5.56.8` | Svelte 5 runes. |
-| `vite` | `8.1.5` | Bundler + dev server. |
+| `vite` | `8.4.2` | Bundler + dev server. |
 | `@sveltejs/vite-plugin-svelte` | `7.2.0` | Svelte 5 + Vite 8. |
 | `svelte-spa-router` | `5.1.1` | Hash routing. |
 | `leaflet` | `1.9.4` | Map. Track maps use OpenTopoMap tiles and switch to the standard OSM tiles after 3 tile errors (no SLA; `lib/track/tiles.ts`). |
@@ -75,8 +78,8 @@ were declared but never imported, and were removed on 2026-08-13.
 ## Frontend devDependencies
 | Package | Version | Why |
 |---|---|---|
-| `vitest` | `4.1.10` | Component tests. |
-| `@vitest/coverage-v8` | `4.1.10` | |
+| `vitest` | `4.1.12` | Component tests. |
+| `@vitest/coverage-v8` | `4.1.12` | |
 | `@testing-library/svelte` | `5.4.2` | Svelte 5 compatible. |
 | `@testing-library/jest-dom` | `7.0.0` | DOM matchers. |
 | `@testing-library/dom` | `10.4.1` | Required *direct* peer of jest-dom 7 (`>=10 <11`); was transitive before. |
