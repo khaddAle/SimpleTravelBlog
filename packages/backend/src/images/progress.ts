@@ -64,17 +64,18 @@ function metaKey(uploadId: string): string {
 function listKey(uploadId: string): string {
   return `upload:${uploadId}:events`;
 }
-// Channel names are not key-prefixed by ioredis; the uploadId is a random UUID
-// so dev/prod sharing one Redis never collide.
-function channelName(uploadId: string): string {
-  return `tbupload:${uploadId}`;
+// ioredis adds its keyPrefix to keys but not to channels, so the prefix is added
+// here. A Redis user restricted to one prefix may not use any other channel.
+function channelName(prefix: string, uploadId: string): string {
+  return `${prefix}tbupload:${uploadId}`;
 }
 
 export function createProgressHub(
   redis: Redis,
-  opts: { ttlSeconds?: number } = {},
+  opts: { ttlSeconds?: number; channelPrefix?: string } = {},
 ): ProgressHub {
   const ttl = opts.ttlSeconds ?? 300;
+  const channelPrefix = opts.channelPrefix ?? '';
 
   return {
     async create(uploadId) {
@@ -86,10 +87,14 @@ export function createProgressHub(
       await redis.expire(listKey(uploadId), ttl);
       await redis.set(metaKey(uploadId), isTerminal(event) ? 'done' : 'active', 'EX', ttl);
       const seq = len - 1;
-      await redis.publish(channelName(uploadId), JSON.stringify({ seq, event }));
+      await redis.publish(
+        channelName(channelPrefix, uploadId),
+        JSON.stringify({ seq, event }),
+      );
     },
 
     async subscribe(uploadId, listener) {
+      const channel = channelName(channelPrefix, uploadId);
       const sub = redis.duplicate();
       if (sub.status === 'wait') await sub.connect();
 
@@ -98,7 +103,7 @@ export function createProgressHub(
       const buffered: { seq: number; event: UploadProgressEvent }[] = [];
 
       const onMessage = (chan: string, message: string): void => {
-        if (chan !== channelName(uploadId)) return;
+        if (chan !== channel) return;
         const { seq, event } = envelopeSchema.parse(JSON.parse(message) as unknown);
         if (replaying) {
           buffered.push({ seq, event });
@@ -108,7 +113,7 @@ export function createProgressHub(
         }
       };
       sub.on('message', onMessage);
-      await sub.subscribe(channelName(uploadId));
+      await sub.subscribe(channel);
 
       // Replay history captured before we subscribed.
       const history = await redis.lrange(listKey(uploadId), 0, -1);

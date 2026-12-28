@@ -36,8 +36,9 @@ Operationally relevant variables:
 | `PUBLIC_ORIGIN` | Absolute external URL of the site. |
 | `MONGO_URI` | MongoDB connection string (secret). |
 | `REDIS_SENTINELS` / `REDIS_MASTER_NAME` | Sentinel topology; falls back to `REDIS_HOST`/`REDIS_PORT` for local dev. |
-| `REDIS_PASSWORD` | Redis auth (secret). |
-| `REDIS_KEY_PREFIX` | Namespaces every key — **must be unique per environment** when sharing one Redis. |
+| `REDIS_USERNAME` | Redis user, also used for the Sentinels. Optional; unset means the `default` user. |
+| `REDIS_PASSWORD` | Redis auth (secret), also used for the Sentinels. |
+| `REDIS_KEY_PREFIX` | Namespaces every key and pub/sub channel — **must be unique per environment** when sharing one Redis. |
 | `S3_ENDPOINT` / `S3_REGION` / `S3_BUCKET` / `S3_FORCE_PATH_STYLE` | Object storage wiring. |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Object storage credentials (secret). |
 | `SESSION_COOKIE_SECRET` / `CSRF_COOKIE_SECRET` | Cookie signing (secret, ≥16 chars). |

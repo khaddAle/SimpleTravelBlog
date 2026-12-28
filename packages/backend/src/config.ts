@@ -41,10 +41,12 @@ const envSchema = z.object({
   REDIS_MASTER_NAME: z.string().default('mymaster'),
   REDIS_HOST: z.string().default('127.0.0.1'),
   REDIS_PORT: z.coerce.number().int().positive().default(6379),
+  // Redis user to log in as; unset means the server's `default` user.
+  REDIS_USERNAME: z.string().optional(),
   REDIS_PASSWORD: z.string().optional(),
-  // Namespaces every key (e.g. `travel-blog-dev:`). The platform Redis is a
-  // single shared keyspace, so dev/prod must prefix to avoid colliding on keys
-  // like `loginfails:<user>:<ip>` and `sess:<sid>`.
+  // Namespaces every key and pub/sub channel (e.g. `travel-blog-dev:`). The
+  // platform Redis is a single shared keyspace, so dev/prod must prefix to avoid
+  // colliding on keys like `loginfails:<user>:<ip>` and `sess:<sid>`.
   REDIS_KEY_PREFIX: z.string().optional(),
 
   // Object storage (MinIO/S3).
@@ -88,6 +90,7 @@ export type Config = {
     name: string;
     host: string;
     port: number;
+    username?: string;
     password?: string;
     keyPrefix?: string;
   };
@@ -123,6 +126,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     host: e.REDIS_HOST,
     port: e.REDIS_PORT,
     ...(e.REDIS_SENTINELS ? { sentinels: e.REDIS_SENTINELS } : {}),
+    ...(e.REDIS_USERNAME ? { username: e.REDIS_USERNAME } : {}),
     ...(e.REDIS_PASSWORD ? { password: e.REDIS_PASSWORD } : {}),
     ...(e.REDIS_KEY_PREFIX ? { keyPrefix: e.REDIS_KEY_PREFIX } : {}),
   };
