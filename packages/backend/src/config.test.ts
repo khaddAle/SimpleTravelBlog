@@ -70,6 +70,16 @@ describe('loadConfig', () => {
     expect(cfg.redis.keyPrefix).toBeUndefined();
   });
 
+  it('exposes the optional Redis username when present', () => {
+    const cfg = loadConfig({ ...base, REDIS_USERNAME: 'blog-user' });
+    expect(cfg.redis.username).toBe('blog-user');
+  });
+
+  it('omits the Redis username when absent', () => {
+    const cfg = loadConfig(base);
+    expect('username' in cfg.redis).toBe(false);
+  });
+
   it('throws (fail-fast) when a required var is missing', () => {
     const { MONGO_URI: _omit, ...withoutMongo } = base;
     expect(() => loadConfig(withoutMongo)).toThrow(/MONGO_URI/);

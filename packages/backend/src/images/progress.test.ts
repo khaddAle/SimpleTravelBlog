@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import RedisMock from 'ioredis-mock';
 import type { Redis } from 'ioredis';
 import { createProgressHub, type UploadProgressEvent } from './progress.js';
@@ -102,6 +102,34 @@ describe('progress hub (Redis-backed)', () => {
       { type: 'progress', pct: 50 },
       { type: 'done', image },
     ]);
+    off();
+  });
+
+  it('publishes on an unprefixed channel by default', async () => {
+    const publish = vi.spyOn(redis, 'publish');
+    await createProgressHub(redis).publish('u5', { type: 'progress', pct: 1 });
+    expect(publish).toHaveBeenCalledWith('tbupload:u5', expect.any(String));
+  });
+
+  it('publishes on the prefixed channel when channelPrefix is set', async () => {
+    const publish = vi.spyOn(redis, 'publish');
+    const hub = createProgressHub(redis, { channelPrefix: 'blog-a:' });
+    await hub.publish('u6', { type: 'progress', pct: 1 });
+    expect(publish).toHaveBeenCalledWith('blog-a:tbupload:u6', expect.any(String));
+  });
+
+  it('delivers live events across hubs that share a channel prefix', async () => {
+    const publisherPod = createProgressHub(redis, { channelPrefix: 'blog-a:' });
+    const subscriberPod = createProgressHub(redis, { channelPrefix: 'blog-a:' });
+
+    await publisherPod.create('u7');
+    const seen: UploadProgressEvent[] = [];
+    const off = await subscriberPod.subscribe('u7', (e) => seen.push(e));
+
+    await publisherPod.publish('u7', { type: 'progress', pct: 50 });
+    await tick();
+
+    expect(seen).toEqual([{ type: 'progress', pct: 50 }]);
     off();
   });
 });

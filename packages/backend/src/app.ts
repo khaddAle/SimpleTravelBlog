@@ -80,7 +80,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     config: deps.config,
     hooks,
     storage: deps.storage ?? createStorage(deps.config.s3),
-    progress: deps.progress ?? createProgressHub(deps.redis),
+    progress:
+      deps.progress ??
+      createProgressHub(deps.redis, {
+        ...(deps.config.redis.keyPrefix
+          ? { channelPrefix: deps.config.redis.keyPrefix }
+          : {}),
+      }),
     limiter: deps.limiter ?? createSemaphore(deps.config.imagePipelineConcurrency),
   };
 

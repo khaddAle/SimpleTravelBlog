@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import sharp from 'sharp';
 import type { FastifyInstance } from 'fastify';
@@ -141,6 +141,28 @@ describe('images integration', () => {
     const display = storage.objects.get(displayKey)!.body;
     expect((await sharp(display).metadata()).format).toBe('webp');
     expect(await hasExif(display)).toBe(false);
+  });
+
+  it('publishes upload progress on a channel under REDIS_KEY_PREFIX', async () => {
+    const prefixed = await buildTestApp({ REDIS_KEY_PREFIX: 'blog-a:' });
+    try {
+      const publish = vi.spyOn(prefixed.redis, 'publish');
+      const { agent, csrf } = await authedAgent(prefixed.app, { username: 'editor2' });
+      const up = await agent
+        .post('/api/images/upload')
+        .set('x-csrf-token', csrf)
+        .attach('file', await makePng(), { filename: 'a.png', contentType: 'image/png' });
+      expect(up.status).toBe(202);
+
+      const uploadId = up.body.uploadId as string;
+      const sse = await agent.get(`/api/images/upload/${uploadId}/progress`);
+      expect(parseSse(sse.text).some((e) => e.type === 'done')).toBe(true);
+
+      const channels = new Set(publish.mock.calls.map(([channel]) => String(channel)));
+      expect([...channels]).toEqual([`blog-a:tbupload:${uploadId}`]);
+    } finally {
+      await prefixed.app.close();
+    }
   });
 
   it('404s the SSE channel for an unknown upload', async () => {

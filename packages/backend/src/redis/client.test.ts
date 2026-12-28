@@ -53,6 +53,43 @@ describe('buildRedisOptions', () => {
     expect('password' in opts).toBe(false);
   });
 
+  it('logs in to Redis and the sentinels with the username when configured', () => {
+    const opts = buildRedisOptions({
+      name: 'mymaster',
+      host: '127.0.0.1',
+      port: 6379,
+      sentinels: [{ host: 's1', port: 26379 }],
+      username: 'blog-user',
+      password: 'pw',
+    });
+    expect(opts.username).toBe('blog-user');
+    expect(opts.sentinelUsername).toBe('blog-user');
+  });
+
+  it('omits both username options when no username is configured', () => {
+    const opts = buildRedisOptions({
+      name: 'mymaster',
+      host: '127.0.0.1',
+      port: 6379,
+      sentinels: [{ host: 's1', port: 26379 }],
+      password: 'pw',
+    });
+    expect('username' in opts).toBe(false);
+    expect('sentinelUsername' in opts).toBe(false);
+  });
+
+  it('sets only the Redis username in single-node mode', () => {
+    const opts = buildRedisOptions({
+      name: 'mymaster',
+      host: 'redis',
+      port: 6379,
+      username: 'blog-user',
+      password: 'pw',
+    });
+    expect(opts.username).toBe('blog-user');
+    expect('sentinelUsername' in opts).toBe(false);
+  });
+
   it('passes through the key prefix when configured (shared-Redis isolation)', () => {
     const opts = buildRedisOptions({
       name: 'mymaster',

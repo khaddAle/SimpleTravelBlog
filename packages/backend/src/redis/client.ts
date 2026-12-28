@@ -11,6 +11,7 @@ export function buildRedisOptions(cfg: Config['redis']): RedisOptions {
   const base: RedisOptions = {
     lazyConnect: true,
     maxRetriesPerRequest: 2,
+    ...(cfg.username ? { username: cfg.username } : {}),
     ...(cfg.password ? { password: cfg.password } : {}),
     ...(cfg.keyPrefix ? { keyPrefix: cfg.keyPrefix } : {}),
   };
@@ -19,10 +20,12 @@ export function buildRedisOptions(cfg: Config['redis']): RedisOptions {
       ...base,
       sentinels: cfg.sentinels,
       name: cfg.name,
-      // The Sentinel nodes require auth too (the platform uses one password for
-      // both the data nodes and the sentinels). `password` alone authenticates to
-      // the master; without `sentinelPassword` ioredis gets "NOAUTH Authentication
-      // required" from the sentinels and reports "All sentinels are unreachable".
+      // The Sentinel nodes require auth too (the platform uses the same
+      // login for the data nodes and the sentinels). `username`/`password` alone
+      // authenticate to the master; without `sentinelPassword` ioredis gets "NOAUTH
+      // Authentication required" from the sentinels and reports "All sentinels are
+      // unreachable".
+      ...(cfg.username ? { sentinelUsername: cfg.username } : {}),
       ...(cfg.password ? { sentinelPassword: cfg.password } : {}),
     };
   }
