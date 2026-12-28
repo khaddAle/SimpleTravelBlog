@@ -29,7 +29,7 @@ production, development tools.
 | `@fastify/multipart` | `10.1.0` | Image upload handling. |
 | `@fastify/cookie` | `11.1.2` | Session + CSRF cookies. |
 | `@fastify/sensible` | `6.0.4` | `httpErrors.unauthorized()` etc. |
-| `mongoose` | `9.13.2` | ODM. |
+| `mongoose` | `9.13.6` | ODM. |
 | `ioredis` | `5.11.1` | Sentinel-aware Redis client. Held on 5.x — 6.0.0 missed the age gate. |
 | `argon2` | `0.45.1` | argon2id password hashing. |
 | `@aws-sdk/client-s3` | `3.1098.0` | MinIO/S3 client. |
